@@ -1,0 +1,177 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: telemedicine-client
+  labels:
+    app: telemedicine-client
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: telemedicine-client
+  template:
+    metadata:
+      labels:
+        app: telemedicine-client
+    spec:
+      containers:
+        - name: client
+          image: <ECR_URL>/telemedicine-client:latest
+          ports:
+            - containerPort: 8080
+          livenessProbe:
+            httpGet: { path: /, port: 8080 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          readinessProbe:
+            httpGet: { path: /, port: 8080 }
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          resources:
+            requests: { cpu: "50m", memory: "64Mi" }
+            limits: { cpu: "200m", memory: "128Mi" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: telemedicine-client
+spec:
+  type: LoadBalancer
+  selector:
+    app: telemedicine-client
+  ports:
+    - port: 80
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: consultation-api
+  labels:
+    app: consultation-api
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: consultation-api
+  template:
+    metadata:
+      labels:
+        app: consultation-api
+    spec:
+      containers:
+        - name: consultation-api
+          image: <ECR_URL>/telemedicine-consultation:latest
+          ports:
+            - containerPort: 8000
+          env:
+            - name: DB_HOST
+              valueFrom: { secretKeyRef: { name: db-creds, key: DB_HOST } }
+            - name: DB_NAME
+              valueFrom: { secretKeyRef: { name: db-creds, key: DB_NAME } }
+            - name: DB_USER
+              valueFrom: { secretKeyRef: { name: db-creds, key: DB_USER } }
+            - name: DB_PASS
+              valueFrom: { secretKeyRef: { name: db-creds, key: DB_PASS } }
+            - name: DB_SSLMODE
+              value: "require"
+          livenessProbe:
+            httpGet: { path: /health, port: 8000 }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          readinessProbe:
+            httpGet: { path: /health, port: 8000 }
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          resources:
+            requests: { cpu: "100m", memory: "128Mi" }
+            limits: { cpu: "300m", memory: "256Mi" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: consultation-api
+spec:
+  selector:
+    app: consultation-api
+  ports:
+    - port: 8000
+      targetPort: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: telemetry-api
+  labels:
+    app: telemetry-api
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: telemetry-api
+  template:
+    metadata:
+      labels:
+        app: telemetry-api
+    spec:
+      containers:
+        - name: telemetry-api
+          image: <ECR_URL>/telemedicine-telemetry:latest
+          ports:
+            - containerPort: 8001
+          env:
+            - name: DB_HOST
+              valueFrom: { secretKeyRef: { name: db-creds, key: DB_HOST } }
+            - name: DB_NAME
+              valueFrom: { secretKeyRef: { name: db-creds, key: DB_NAME } }
+            - name: DB_USER
+              valueFrom: { secretKeyRef: { name: db-creds, key: DB_USER } }
+            - name: DB_PASS
+              valueFrom: { secretKeyRef: { name: db-creds, key: DB_PASS } }
+            - name: DB_SSLMODE
+              value: "require"
+            - name: AWS_REGION
+              value: "eu-central-1"
+            - name: SNS_TOPIC_ARN
+              value: "<SNS_TOPIC_ARN>"
+          livenessProbe:
+            httpGet: { path: /health, port: 8001 }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          readinessProbe:
+            httpGet: { path: /health, port: 8001 }
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          resources:
+            requests: { cpu: "100m", memory: "128Mi" }
+            limits: { cpu: "300m", memory: "256Mi" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: telemetry-api
+spec:
+  selector:
+    app: telemetry-api
+  ports:
+    - port: 8001
+      targetPort: 8001
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: telemetry-api-hpa
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: telemetry-api
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 50

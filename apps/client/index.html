@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>National Telemedicine & Remote Monitoring (Mock Demo)</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 820px; margin: 32px auto; padding: 0 16px; background: #f5f7fb; }
+    .card { background: #fff; padding: 16px; border-radius: 8px; margin-bottom: 16px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+    button { background: #0b5ed7; color: #fff; border: none; padding: 8px 14px; border-radius: 4px; cursor: pointer; }
+    button.danger { background: #dc3545; }
+    pre { background: #1e293b; color: #e2e8f0; padding: 12px; border-radius: 6px; overflow-x: auto; }
+  </style>
+</head>
+<body>
+  <h1>National Telemedicine & Remote Monitoring Platform (Mock)</h1>
+  <p><em>All data is fake/mock for ECE4307 Case 11 demonstration.</em></p>
+
+  <div class="card">
+    <h3>1. Encrypted Video Consultation & Appointment</h3>
+    <button onclick="bookAppt()">Book Mock Consultation (PAT-1001)</button>
+    <button onclick="loadRx()">View E-Prescriptions (PAT-1001)</button>
+  </div>
+
+  <div class="card">
+    <h3>2. Wearable Heart-Rate & Glucose Telemetry</h3>
+    <button onclick="sendVitals(78, 105)">Send Normal Vitals (HR 78, Glucose 105)</button>
+    <button class="danger" onclick="sendVitals(152, 290)">Send Critical Vitals (HR 152, Glucose 290 -> SNS Alert)</button>
+  </div>
+
+  <div class="card">
+    <h3>API Response</h3>
+    <pre id="out">Click any action above...</pre>
+  </div>
+
+  <script>
+    const out = document.getElementById("out");
+    async function bookAppt() {
+      const r = await fetch("/api/consultation/appointments", {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({patient_code: "PAT-1001", doctor_name: "Dr. Demo Smith", scheduled_at: "2026-12-24T10:00Z"})
+      });
+      out.textContent = JSON.stringify(await r.json(), null, 2);
+    }
+    async function loadRx() {
+      const r = await fetch("/api/consultation/prescriptions/PAT-1001");
+      out.textContent = JSON.stringify(await r.json(), null, 2);
+    }
+    async function sendVitals(hr, gl) {
+      const r = await fetch("/api/telemetry/vitals", {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({patient_code: "PAT-1001", heart_rate: hr, glucose_mg_dl: gl})
+      });
+      out.textContent = JSON.stringify(await r.json(), null, 2);
+    }
+  </script>
+</body>
+</html>
