@@ -31,7 +31,7 @@ jobs:
 
       - name: Run Automated Smoke Tests
         run: |
-pip install -r apps/consultation-api/requirements.txt -r apps/telemetry-api/requirements.txt pytest httpx          python -c "from fastapi.testclient import TestClient; import sys; sys.path.append('apps/consultation-api'); import main; c = TestClient(main.app); r = c.get('/health'); assert r.status_code == 200 and r.json()['status'] == 'ok'; print('Consultation API smoke test PASSED')"
+          pip install -r apps/consultation-api/requirements.txt -r apps/telemetry-api/requirements.txt pytest httpx          python -c "from fastapi.testclient import TestClient; import sys; sys.path.append('apps/consultation-api'); import main; c = TestClient(main.app); r = c.get('/health'); assert r.status_code == 200 and r.json()['status'] == 'ok'; print('Consultation API smoke test PASSED')"
           python -c "from fastapi.testclient import TestClient; import sys; sys.path.append('apps/telemetry-api'); import main; c = TestClient(main.app); r = c.get('/health'); assert r.status_code == 200 and r.json()['status'] == 'ok'; print('Telemetry API smoke test PASSED')"
 
       - name: Configure AWS Credentials via OIDC (No Static Keys)
