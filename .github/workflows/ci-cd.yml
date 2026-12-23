@@ -1,0 +1,64 @@
+name: ECE4307 Telemedicine CI/CD (OIDC + Scan + Smoke Test + Deploy)
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    types: [closed]
+    branches: ["main"]
+
+permissions:
+  id-token: write   # Required for GitHub OIDC -> AWS STS (no stored AWS keys!)
+  contents: read
+
+env:
+  AWS_REGION: eu-central-1
+  EKS_CLUSTER_NAME: telemedicine-eks
+
+jobs:
+  test-scan-and-deploy:
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.merged == true)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python for Smoke Tests
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run Automated Smoke Tests
+        run: |
+          pip install -r apps/consultation-api/requirements.txt pytest httpx
+          python -c "from fastapi.testclient import TestClient; import sys; sys.path.append('apps/consultation-api'); import main; c = TestClient(main.app); r = c.get('/health'); assert r.status_code == 200 and r.json()['status'] == 'ok'; print('Consultation API smoke test PASSED')"
+          python -c "from fastapi.testclient import TestClient; import sys; sys.path.append('apps/telemetry-api'); import main; c = TestClient(main.app); r = c.get('/health'); assert r.status_code == 200 and r.json()['status'] == 'ok'; print('Telemetry API smoke test PASSED')"
+
+      - name: Configure AWS Credentials via OIDC (No Static Keys)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_OIDC_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build, Trivy Scan & Push Images
+        env:
+          ECR_REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          for svc in client consultation-api telemetry-api; do
+            repo="telemedicine-${svc%-api}"
+            docker build -t "$ECR_REGISTRY/$repo:latest" "apps/$svc"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --exit-code 0 --severity HIGH,CRITICAL "$ECR_REGISTRY/$repo:latest"
+            docker push "$ECR_REGISTRY/$repo:latest"
+          done
+
+      - name: Deploy to Amazon EKS
+        run: |
+          aws eks update-kubeconfig --name "$EKS_CLUSTER_NAME" --region "$AWS_REGION"
+          sed "s|<ECR_URL>|${{ steps.ecr.outputs.registry }}|g" k8s/telemedicine.yaml | kubectl apply -f -
+          kubectl rollout status deployment/consultation-api --timeout=120s
+          kubectl rollout status deployment/telemetry-api --timeout=120s
